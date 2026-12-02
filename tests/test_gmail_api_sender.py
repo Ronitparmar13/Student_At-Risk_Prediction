@@ -7,7 +7,13 @@ from urllib.error import HTTPError
 
 import pytest
 
-from gmail_api_sender import SEND_URL, TOKEN_URL, send_gmail_api_email
+from gmail_api_sender import (
+    SEND_URL,
+    TOKEN_URL,
+    build_gmail_draft_url,
+    send_gmail_api_email,
+    send_smtp_email,
+)
 
 
 def _response(payload):
@@ -15,6 +21,19 @@ def _response(payload):
     response.__enter__.return_value = response
     response.read.return_value = json.dumps(payload).encode("utf-8")
     return response
+
+
+def test_builds_gmail_draft_url_without_credentials():
+    url = build_gmail_draft_url(
+        "student@example.com",
+        "Progress update",
+        "Line one\nLine two",
+    )
+
+    assert url.startswith("https://mail.google.com/mail/?view=cm&fs=1")
+    assert "to=student%40example.com" in url
+    assert "su=Progress%20update" in url
+    assert "body=Line%20one%0ALine%20two" in url
 
 
 @patch("gmail_api_sender.urllib.request.urlopen")
@@ -71,6 +90,32 @@ def test_reports_invalid_refresh_token(mock_urlopen):
         )
 
     assert mock_urlopen.call_count == 1
+
+
+@patch("gmail_api_sender.IPv4SMTP")
+def test_sends_message_via_smtp(mock_smtp):
+    smtp = MagicMock()
+    mock_smtp.return_value = smtp
+    smtp.__enter__.return_value = smtp
+
+    send_smtp_email(
+        "student@example.com",
+        "Progress update",
+        "Please contact the support team.",
+        "smtp.example.com",
+        587,
+        "teacher@example.com",
+        "smtp-password",
+        "teacher@example.com",
+    )
+
+    mock_smtp.assert_called_once_with("smtp.example.com", 587, timeout=30)
+    smtp.starttls.assert_called_once_with()
+    smtp.login.assert_called_once_with("teacher@example.com", "smtp-password")
+    sent_message = smtp.send_message.call_args.args[0]
+    assert sent_message["To"] == "student@example.com"
+    assert sent_message["From"] == "teacher@example.com"
+    assert sent_message["Subject"] == "Progress update"
 
 
 @patch("gmail_api_sender.urllib.request.urlopen")

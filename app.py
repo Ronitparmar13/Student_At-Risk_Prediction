@@ -1,10 +1,8 @@
 import base64
 import html
-import os
 from pathlib import Path
-from urllib.parse import quote
 
-from gmail_api_sender import send_gmail_api_email
+from gmail_api_sender import build_gmail_draft_url
 import joblib
 import numpy as np
 import pandas as pd
@@ -155,36 +153,6 @@ def predict_for_choice(raw, choice):
     output["Status"] = np.where(output[TARGET] == 1, NEEDS, TRACK)
     return output, sorted(missing_all)
 
-
-def send_student_email(recipient, subject, body):
-    """Send email through the Gmail API over HTTPS."""
-
-    def setting(key, default=""):
-        try:
-            return st.secrets.get(key, os.getenv(key, default))
-        except Exception:
-            return os.getenv(key, default)
-
-    client_id = setting("GMAIL_CLIENT_ID")
-    client_secret = setting("GMAIL_CLIENT_SECRET")
-    refresh_token = setting("GMAIL_REFRESH_TOKEN")
-    sender = setting("EMAIL_FROM")
-
-    if not all([client_id, client_secret, refresh_token, sender]):
-        raise RuntimeError(
-            "Gmail API configuration is incomplete. Set GMAIL_CLIENT_ID, "
-            "GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, and EMAIL_FROM."
-        )
-
-    send_gmail_api_email(
-        recipient,
-        subject,
-        body,
-        client_id,
-        client_secret,
-        refresh_token,
-        sender,
-    )
 
 if "theme" not in st.session_state:
     st.session_state.theme = "Dark"
@@ -2046,7 +2014,7 @@ elif page == "Student Support":
                     )
 
                     if st.button(
-                        "Send email",
+                        "Open Gmail draft",
                         key=f"send_email_{idx}",
                         type="primary"
                     ):
@@ -2060,16 +2028,13 @@ elif page == "Student Support":
                             st.warning("Email body cannot be empty.")
 
                         else:
-                            try:
-                                send_student_email(
-                                    recipient.strip(),
-                                    email_subject,
-                                    edited_body
-                                )
-                                st.success("Email sent successfully.")
-
-                            except Exception as exc:
-                                st.error(f"Email was not sent: {exc}")
+                            draft_url = build_gmail_draft_url(
+                                recipient,
+                                email_subject,
+                                edited_body,
+                            )
+                            st.success("Gmail draft is ready.")
+                            st.link_button("Open Gmail draft", draft_url)
 
 elif page == "AI Study Guide":
     from ai_study_guide.study_guide_view import render_study_guide
